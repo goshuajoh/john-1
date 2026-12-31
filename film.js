@@ -22,11 +22,22 @@ window.FILM = {
     { id: 'v14r', text: ['John 1:14'], size: 44, y: 1040, in: 42.4, out: 45.1, span: .2, k: .6 },
     { id: 'loop', text: ['In the beginning'], size: 118, y: 452, in: 45.30, out: 99, span: .25 },   // hands the last frame to the first
   ],
+  // the same words set for a wide screen: longer lines, larger letters
+  BROAD: {
+    v1a: { size: 150, y: 396 }, v1b: { size: 150, y: 556 }, v1r: { size: 50, y: 684 }, loop: { size: 150, y: 396 },
+    v1c: { size: 84, y: 1414 }, v1d: { size: 84, y: 1414 }, v3: { text: ['Through Him all things were made,'], size: 112, y: 1270 },
+    v4a: { size: 124, y: 1292 }, v4b: { text: ['and that life was the light of men.'], size: 112, y: 1292 },
+    v5a: { text: ['The Light shines in the darkness,'], size: 120, y: 1120 }, v5b: { size: 104, y: 1120 }, v5c: { text: ['has not overcome it.'], size: 204, y: 1090 },
+    v9: { text: ['The true Light …', 'was coming into the world.'], size: 108, y: 560 },
+    v14a: { text: ['The Word became flesh'], size: 164, y: 742 }, v14b: { size: 74, y: 892 }, v14r: { size: 48, y: 984 },
+  },
   FONT: '"EB Garamond", "Palatino Linotype", Georgia, serif',
 };
 
 window.createFilm = function (canvas, opt = {}) {
   const { DUR, COPY, FONT } = window.FILM, S = window.SHADERS, TXS = opt.sharp ? 1 : Math.max((opt.width || 1080) / 1080, .7); let W = opt.width || 1080, H = Math.round(W * 16 / 9), PXS = W / 1080;
+  // what the screen shows of the page, in page units: a phone sees 0..1080 by 0..1920, a wide screen sees further to each side
+  let FS = [1080, 1920], FO = [0, 0], CF = [1, 1, 0, 0], see = null; const aim = t => { const v = see ? see(t) : { x: 0, y: 0, w: 1080, h: 1920 }, kx = 1080 / v.w, ky = 1920 / v.h; FS = [v.w, v.h]; FO = [v.x, v.y]; CF = [kx, ky, kx - 1 - 2 * v.x / v.w, 1 - ky + 2 * v.y / v.h]; PXS = W / v.w; };
   canvas.width = W; canvas.height = H;
   const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, preserveDrawingBuffer: true, powerPreference: 'high-performance' });
   if (!gl) throw new Error('This page needs WebGL 2.'); gl.getExtension('EXT_color_buffer_float'); gl.getExtension('EXT_color_buffer_half_float'); gl.getExtension('EXT_float_blend'); gl.getExtension('OES_texture_float_linear');
@@ -38,7 +49,7 @@ window.createFilm = function (canvas, opt = {}) {
   // ---- GL helpers
   const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return s; };
   const prog = (name, v, f) => { const p = gl.createProgram(), a = sh(gl.VERTEX_SHADER, v), b = sh(gl.FRAGMENT_SHADER, f); gl.attachShader(p, a); gl.attachShader(p, b); gl.bindAttribLocation(p, 0, 'a'); gl.linkProgram(p); return { name, p, a, b, u: {} }; };
-  const P = {}; for (const n of ['halo', 'ocean', 'lamp', 'sky', 'planet', 'smoke', 'blit', 'plate', 'beam', 'bright', 'down', 'up', 'rays', 'final']) P[n] = prog(n, S.QUAD, S[n]);
+  const P = {}; for (const n of ['halo', 'ocean', 'lamp', 'sky', 'planet', 'smoke', 'blit', 'plate', 'beam', 'bright', 'down', 'up', 'rays', 'final', 'big']) P[n] = prog(n, S.QUAD, S[n]);
   P.text = prog('text', S.textV, S.textF); P.dust = prog('dust', S.dustV, S.dustF);
   const verify = () => { for (const q of Object.values(P)) if (!gl.getProgramParameter(q.p, gl.LINK_STATUS)) throw new Error(q.name + ': ' + (gl.getShaderInfoLog(q.a) || '') + (gl.getShaderInfoLog(q.b) || '') + gl.getProgramInfoLog(q.p)); };
   const loc = (q, n) => q.u[n] ??= [gl.getUniformLocation(q.p, n)];
@@ -50,9 +61,10 @@ window.createFilm = function (canvas, opt = {}) {
   const none = gl.createVertexArray(); const tri = () => { gl.bindVertexArray(quad); gl.drawArrays(gl.TRIANGLES, 0, 3); };
   const params = (min, mag, wrap = gl.CLAMP_TO_EDGE) => { gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, min); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, mag); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrap); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, wrap); };
   const target = (w, h) => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, w, h, 0, gl.RGBA, gl.HALF_FLOAT, null); params(gl.LINEAR, gl.LINEAR); const f = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0); return { t, f, w, h }; };
-  const into = r => { gl.bindFramebuffer(gl.FRAMEBUFFER, r ? r.f : null); gl.viewport(0, 0, r ? r.w : W, r ? r.h : H); };
-  let sub, acc, smo, chain, ray; const alloc = () => { sub = target(W, H); acc = target(W, H); smo = opt.smoke ? target(opt.smoke, Math.round(opt.smoke * 16 / 9)) : target(W >> 1, H >> 1); chain = []; for (let i = 0, w = W >> 1, h = H >> 1; i < 7; i++, w = Math.max(2, w >> 1), h = Math.max(2, h >> 1)) chain.push([target(w, h), target(w, h)]); ray = [target(W >> 2, H >> 2), target(W >> 2, H >> 2)]; }; alloc();
-  const resize = w => { if (w === W) return; for (const r of [sub, acc, smo, ...chain.flat(), ...ray]) { gl.deleteTexture(r.t); gl.deleteFramebuffer(r.f); } W = w; H = Math.round(W * 16 / 9); PXS = W / 1080; canvas.width = W; canvas.height = H; alloc(); };
+  const into = r => { gl.bindFramebuffer(gl.FRAMEBUFFER, r ? r.f : null); gl.viewport(0, 0, r ? r.w : canvas.width, r ? r.h : canvas.height); };
+  let sub, acc, smo, chain, ray, post, OUT = null; const alloc = () => { post = OUT ? target(W, H) : null; sub = target(W, H); acc = target(W, H); const sw = opt.smoke && Math.round(Math.sqrt(opt.smoke * opt.smoke * 16 / 9 * W / H)); smo = opt.smoke ? target(sw, Math.round(sw * H / W)) : target(W >> 1, H >> 1); chain = []; for (let i = 0, w = W >> 1, h = H >> 1; i < 7; i++, w = Math.max(2, w >> 1), h = Math.max(2, h >> 1)) chain.push([target(w, h), target(w, h)]); ray = [target(W >> 2, H >> 2), target(W >> 2, H >> 2)]; }; alloc();
+  // resize(width) is the phone page; resize(width, height, t => { x, y, w, h }, [w, h]) shows that part of a wider page, drawn at width x height and enlarged to [w, h] with the words at full sharpness
+  const resize = (w, h = Math.round(w * 16 / 9), look = null, show = null) => { see = look; const [cw, ch] = show || [w, h]; if (w === W && h === H && !show === !OUT && canvas.width === cw && canvas.height === ch) return; OUT = show; for (const r of [sub, acc, smo, ...chain.flat(), ...ray, ...(post ? [post] : [])]) { gl.deleteTexture(r.t); gl.deleteFramebuffer(r.f); } W = w; H = h; canvas.width = cw; canvas.height = ch; alloc(); };
   const image = (src, flip = true) => new Promise((ok, no) => { const im = new Image(); im.onload = () => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, im); gl.generateMipmap(gl.TEXTURE_2D); params(gl.LINEAR_MIPMAP_LINEAR, gl.LINEAR); ok(t); }; im.onerror = () => no(new Error('missing ' + src)); im.src = src; });
 
   // ---- letters: a sheet of 32 Greek characters, plus the shapes they gather into
@@ -79,12 +91,12 @@ window.createFilm = function (canvas, opt = {}) {
     const [c, g] = mk(), [c2, g2] = mk(); g.fillStyle = g.strokeStyle = '#fff'; g.textBaseline = 'alphabetic'; g.lineJoin = 'round';
     for (const q of glyphs) { g.font = `400 ${q.size}px ${FONT}`; g.lineWidth = q.size * (q.fat ?? .014); g.fillText(q.ch, q.x, q.y); g.strokeText(q.ch, q.x, q.y); const v = Math.round(q.o * 255); g2.fillStyle = `rgb(${v},${v},${v})`; if (q.tall) g2.fillRect(q.x - q.size * .02, q.y - q.size * .73, q.w + q.size * .04, q.size * .81); else g2.fillRect(q.x - q.size * .02, q.y - q.size, q.w + q.size * .04, q.size * 1.4); }
     const A = g.getImageData(0, 0, c.width, c.height), B = g2.getImageData(0, 0, c.width, c.height); for (let i = 0; i < A.data.length; i += 4) A.data[i + 1] = B.data[i]; const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, A); gl.generateMipmap(gl.TEXTURE_2D); params(gl.LINEAR_MIPMAP_LINEAR, gl.LINEAR); return t; };
-  const m2 = document.createElement('canvas').getContext('2d'); let T = [], cross;
+  const m2 = document.createElement('canvas').getContext('2d'); let T = [], broadT, cross;
   const PITCH = 252, XS = 300;                               // WORD runs down, GOD runs across, one shared O: a cross
-  const layout = () => {
-    T = COPY.map(c => { m2.font = `400 ${c.size}px ${FONT}`; const lh = c.size * 1.06, n = c.text.join('').length, pad = c.size * .5; const wd = Math.max(...c.text.map(s => m2.measureText(s).width)), w = wd + pad * 2, h = lh * c.text.length + pad * 1.2; let k = 0; const gl_ = [];
+  const set_ = copy => copy.map(c => { m2.font = `400 ${c.size}px ${FONT}`; const lh = c.size * 1.06, n = c.text.join('').length, pad = c.size * .5; const wd = Math.max(...c.text.map(s => m2.measureText(s).width)), w = wd + pad * 2, h = lh * c.text.length + pad * 1.2; let k = 0; const gl_ = [];
       c.text.forEach((s, li) => { const x0 = (w - m2.measureText(s).width) / 2; [...s].forEach((ch, i) => gl_.push({ ch, size: c.size, x: x0 + m2.measureText(s.slice(0, i)).width, w: m2.measureText(ch).width, y: pad + li * lh + c.size * .72, o: n > 1 ? k++ / (n - 1) : 0 })); });
       return { ...c, w: wd, tex: words(gl_, w, h), rect: [540 - w / 2, c.y - c.size * .5 - pad, w, h] }; });
+  const layout = () => { T = set_(COPY);
     const w = 1000, h = 1300, cx = w / 2, cy = 400, g = []; for (const [ch, dx, dy, o] of [['W', 0, -1, 0], ['R', 0, 1, .14], ['D', 0, 2, .28], ['G', -1, 0, .86], ['D', 1, 0, 1]]) { m2.font = `400 ${XS}px ${FONT}`; const b = m2.measureText(ch), ww = b.width; g.push({ ch, size: XS, w: ww, x: cx + dx * 266 - (b.actualBoundingBoxRight - b.actualBoundingBoxLeft) / 2, y: cy + dy * PITCH + XS * .325, o, fat: .008, tall: true }); }
     cross = { tex: words(g, w, h), w, h, cx, cy }; };
 
@@ -117,7 +129,7 @@ window.createFilm = function (canvas, opt = {}) {
     // Bethlehem, then down the beam into the stable
     const dive = ei(seg(36.35, 37.45, t), 2.6); s.town = t > 32.6 && t < 37.6 ? 1 : 0; s.townY = mix(.62, 0, eo(seg(32.7, 35.0, t), 3)); s.townDZ = mix(0, 5.5, eo(seg(33, 37, t), 1.6)) + dive * 34; s.townS = 1 + dive * 2.1; s.townK = ss(33.0, 34.6, t);
     s.beam = t < 37.6 ? ss(33.9, 34.3, t) : ss(37.5, 38.6, t) * (1 - ss(44.9, 45.7, t)); s.beamG = t < 37.6 ? 1.06 * eo(seg(33.9, 35.2, t), 2) : 1.1;
-    s.stable = ss(37.28, 37.5, t) * (1 - ss(45.0, 46.1, t)); s.stS = 1 + .55 * (1 - eo(seg(37.3, 38.7, t), 3.4)); s.stDZ = mix(0, .62, seg(37.3, 46.5, t)); s.child = key(t, [[37.4, .03], [38.3, .08], [39.05, .22], [39.75, 1.25], [41, 1.08], [46, 1.12]]) * (1 + .03 * Math.sin(c * 3.1)) * (1 + .45 * kick); s.cold = key(t, [[37.4, 1.15], [39.2, .70], [40.4, .34], [46, .30]]);
+    s.stable = ss(37.28, 37.5, t) * (1 - ss(45.0, 46.1, t)); s.stS = 1 + .55 * (1 - eo(seg(37.3, 38.7, t), 3.4)); s.stDZ = mix(0, .62, seg(37.3, 46.5, t)); if (see) { s.stDZ *= .4; s.townDZ = (s.townDZ - dive * 34) * .5 + dive * 34; } s.child = key(t, [[37.4, .03], [38.3, .08], [39.05, .22], [39.75, 1.25], [41, 1.08], [46, 1.12]]) * (1 + .03 * Math.sin(c * 3.1)) * (1 + .45 * kick); s.cold = key(t, [[37.4, 1.15], [39.2, .70], [40.4, .34], [46, .30]]);
     // the letters
     const D = { SA: 0, SB: 0, MX: 0, STG: .6, CRL: 0, BR: 1, FOC: s.d, DOF: 60 }; s.D = D;
     if (t < 6) Object.assign(D, { SA: 0, SB: 1, MX: seg(4.6, 7.6, t), CRL: .9, BR: 1.0 });
@@ -138,10 +150,13 @@ window.createFilm = function (canvas, opt = {}) {
     return s;
   }
 
-  let A = {}, TX;
+  // two sets of Blender pictures: tall for phones, wide for everything else (WIDE = how many page widths they span)
+  let A = {}, tall, broad, TX;
+  const WIDE = 3900 / 1080, pictures = async (from, base, tail = '', pw = 1) => { const [ts, tl, td, mc, ms, md] = await Promise.all(['town_star.png', 'town_lamp.jpg', 'town_depth.png', 'manger_child.png', 'manger_star.jpg', 'manger_depth.png'].map(f => { const n = f.replace('.', tail + '.'); return image(from?.[n] ?? base + n); })); return { ts, tl, td, mc, ms, md, pw }; };
+  const wide = async (on, from) => { const base = opt.base ?? 'assets/'; if (on) broad ??= await pictures(from, base, '_wide', 1 / WIDE); else tall ??= await pictures(from, base); A = on ? broad : tall; };
   const ready = (async () => {
-    const base = opt.base ?? 'assets/'; if (document.fonts) { await document.fonts.load(`400 100px "EB Garamond"`, 'The Word'); await document.fonts.ready; }
-    const [ts, tl, td, mc, ms, md] = await Promise.all(['town_star.png', 'town_lamp.jpg', 'town_depth.png', 'manger_child.png', 'manger_star.jpg', 'manger_depth.png'].map(f => image(opt.images?.[f] ?? base + f))); A = { ts, tl, td, mc, ms, md };
+    if (document.fonts) { await document.fonts.load(`400 100px "EB Garamond"`, 'The Word'); await document.fonts.ready; }
+    await wide(!!opt.wide, opt.images);
     gl.bindVertexArray(quad); TX = { sheet: sheet(), data: shapes() }; layout(); verify();
   })();
 
@@ -150,12 +165,15 @@ window.createFilm = function (canvas, opt = {}) {
   const NONE = new Array(32).fill(0);
   function draw(t, o = {}) {
     const view = o.view || [0, 0], shutter = o.shutter ?? .55, fps = o.fps || 30, K = o.samples ?? 8, frame = Math.round((t + (o.drift || 0)) * fps), drift = o.drift || 0, pulses = st => o.pulses || PU(st).map(p => p + drift), ptr = o.ptr || [0, 0, 0], nt = Math.min(8, o.taps?.length || 0), taps = nt ? Object.assign(new Array(32).fill(0), o.taps.slice(-8).flat()) : NONE;
-    gl.disable(gl.DEPTH_TEST); const mid = state(t, view, o);
-    if (mid.smoke > 0) { into(smo); gl.disable(gl.BLEND); use(P.smoke); set({ T: t + drift, J: [0, 0], SH: mid.SH, CP: mid.CP, CM: mid.CM, TN: TAN, LP: [mid.lx, mid.ly], LI: mid.LI, CV: mid.CV, DN: mid.DN * mid.smoke, SW: mid.SW, HT: mid.HT }); tri(); }
+    gl.disable(gl.DEPTH_TEST); aim(t); const mid = state(t, view, o), copy = FS[0] < 1900 ? T : broadT ??= set_(COPY.map(c => ({ ...c, ...window.FILM.BROAD[c.id] })));
+    if (mid.smoke > 0) { into(smo); gl.disable(gl.BLEND); use(P.smoke); set({ FS, FO, T: t + drift, J: [0, 0], SH: mid.SH, CP: mid.CP, CM: mid.CM, TN: TAN, LP: [mid.lx, mid.ly], LI: mid.LI, CV: mid.CV, DN: mid.DN * mid.smoke, SW: mid.SW, HT: mid.HT }); tri(); }
+    const card_ = () => { gl.bindVertexArray(card); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); }, on = () => gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    const spell = (s, st, V, F = {}) => { const w0 = 9.6 * TAN / 960; on(); use(P.text); tex('S', 0, cross.tex); tex('SM', 1, smo.t); set({ FIN: 0, ...V, ...F, R: [-cross.cx * w0, -cross.cy * w0, cross.w * w0, cross.h * w0], WM: 1, TT: st - 6.35, SPN: 3.35, OUT: 1, K: .95, COL: [1, .84, .62], WL: 1, SMK: 0 }); card_(); };
+    const say = (st, V, F = {}) => { for (const w of copy) { const tt = st - w.in, out = 1 - ss(w.out - .55, w.out, st); if (tt <= 0 || out <= 0) continue; on(); use(P.text); tex('S', 0, w.tex); tex('SM', 1, smo.t); set({ FIN: 0, ...V, ...F, R: w.rect, WM: 0, TT: tt, SPN: w.span, OUT: out, SHD: w.shade ?? 1, K: (w.k ?? .92), COL: [1, .90, .74], WL: 0, SMK: w.smoke && st > 23.5 ? w.smoke : 0 }); card_(); } };
     into(acc); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT);
     for (let k = 0; k < K; k++) {
       const st = Math.max(0, t + ((k + .5) / K - .5) * shutter / fps), s = state(st, view, o); let jx = ((k * .7549 + .31) % 1) - .5, jy = ((k * .5698 + .67) % 1) - .5; if (s.shake) { jx += s.shake * Math.sin(st * 71); jy += s.shake * Math.sin(st * 93 + 1); }
-      const V = { T: st + drift, J: [jx, jy], SH: s.SH, CP: s.CP, CM: s.CM, TN: TAN, LP: [s.lx, s.ly], LI: s.LI }; into(sub); gl.clear(gl.COLOR_BUFFER_BIT); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      const V = { FS, FO, CF, T: st + drift, J: [jx, jy], SH: s.SH, CP: s.CP, CM: s.CM, TN: TAN, LP: [s.lx, s.ly], LI: s.LI }; into(sub); gl.clear(gl.COLOR_BUFFER_BIT); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
       const add = () => gl.blendFunc(gl.ONE, gl.ONE), over = () => gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
       const dust = (extra = {}) => { const D = s.D; if (D.BR <= 0) return; add(); use(P.dust); tex('DATA', 0, TX.data); tex('AT', 1, TX.sheet); const kz = KZ(s); set({ ...V, T: LT(st) + drift, WY: s.WY, PXS, PTR: ptr, SPIN: o.spin || 0, TAPS: taps, NT: nt, SA: { int: D.SA }, SB: { int: D.SB }, MX: D.MX, STG: D.STG, CRL: D.CRL, GX: D.GX, TG: D.TG, CV: D.CV, RP: st < 37.4 ? ss(33.9, 34.6, st) * (1 - ss(36.2, 36.7, st)) : ss(38.6, 39.1, st), BR: D.BR, RINGR: Math.max(s.R, .05), FOC: D.FOC, DOF: D.DOF, PU: pulses(st), BM: st < 37.4 ? [.5, .155, .5, STAB[1]] : [.5, .155, .5, kz.y], PLN: [s.PR, s.PY, s.planet], RPW: st < 37.4 ? [.10, .50] : [.26, .74], CH: [kz.cx, kz.cy, kz.s, key(st, [[37.9, 0], [38.1, 1], [39.9, 1], [41.8, .26], [46, .24]])], BU: D.BU || 0, FACE: ss(40.2, 41.6, st), ...extra }); gl.bindVertexArray(none); gl.drawArrays(gl.POINTS, 0, 90000); };
       if (s.ocean > 0) { over(); use(P.ocean); set({ ...V, T: LT(st) + drift, PU: pulses(st), WY: s.WY, A: s.ocean, TAPS: taps, NT: nt }); tri(); }
@@ -165,27 +183,28 @@ window.createFilm = function (canvas, opt = {}) {
       const lamp = () => { add(); use(P.lamp); set({ ...V, RR: s.RR, RW: s.rw, SP: s.spike, CO: s.corona, SZ: s.sz, HZ: s.haze, FL: 0 }); tri(); };
       if (s.stable <= 0 || st < 37.5 || true) lamp();
       if (s.planet > 0) { over(); use(P.planet); set({ ...V, A: s.planet, PR: s.PR, PY: s.PY, GR: s.GR }); tri(); }
-      if (s.town) { over(); use(P.plate); tex('PA', 0, A.ts); tex('PB', 1, A.tl); tex('PD', 2, A.td); set({ ...V, PC: [STAB[0], STAB[1] - .012], MV: [view[0] * 2.4, 0], DZ: s.townDZ, SCL: s.townS, KA: .78 * s.townK, KB: 1.45 * s.townK, A: 1, NR: 6, FR: 420, QD: 1, FG: .0042, FC: [.010 * s.townK, .016 * s.townK, .030 * s.townK], OFY: s.townY, AB: 1 }); tri(); }
+      if (s.town) { over(); use(P.plate); tex('PA', 0, A.ts); tex('PB', 1, A.tl); tex('PD', 2, A.td); set({ ...V, PW: A.pw, PC: [STAB[0], STAB[1] - .012], MV: [view[0] * 2.4, 0], DZ: s.townDZ, SCL: s.townS, KA: .78 * s.townK, KB: 1.45 * s.townK, A: 1, NR: 6, FR: 420, QD: 1, FG: .0042, FC: [.010 * s.townK, .016 * s.townK, .030 * s.townK], OFY: s.townY, AB: 1 }); tri(); }
       if (s.beam > 0 && st < 37.6) { add(); use(P.beam); set({ ...V, B0: [540, s.ly], B1: [540, 1920 * STAB[1] + s.townY * 1920], W0: 2, W1: 46, A: .105 * s.beam * (1 - ss(36.6, 37.3, st)), GRW: s.beamG }); tri(); }
-      if (s.stable > 0) { const z = KZ(s); over(); use(P.plate); tex('PA', 0, A.mc); tex('PB', 1, A.ms); tex('PD', 2, A.md); set({ ...V, PC: [.5, .60], MV: [view[0] * .085, view[1] * -.05], DZ: s.stDZ, SCL: s.stS, KA: .95 * s.cold, KB: 1.0 * s.child, A: s.stable, NR: 2.5, FR: 9, QD: 0, FG: .012, FC: [.004, .006, .012], OFY: 0, AB: 0 }); tri();
+      if (s.stable > 0) { const z = KZ(s); over(); use(P.plate); tex('PA', 0, A.mc); tex('PB', 1, A.ms); tex('PD', 2, A.md); set({ ...V, PW: A.pw, PC: [.5, .60], MV: [view[0] * .085, view[1] * -.05], DZ: s.stDZ, SCL: s.stS, KA: .95 * s.cold, KB: 1.0 * s.child, A: s.stable, NR: 2.5, FR: 9, QD: 0, FG: .012, FC: [.004, .006, .012], OFY: 0, AB: 0 }); tri();
         add(); use(P.beam); set({ ...V, B0: [540, 292], B1: [540, 1920 * z.y], W0: 2, W1: 66, A: .075 * s.beam * s.stable, GRW: 1.1 }); tri(); use(P.halo); set({ ...V, HP: [1080 * z.cx + 12 * z.s, 1920 * z.y], HS: z.s, HK: s.stable * s.child * (1 - ss(44.9, 46, st)), FACE: ss(40.2, 41.6, st) }); tri(); }
       if (!isGal && s.D.SA !== undefined) dust();
-      if (s.crossOn) { const u = s.d * TAN / 960, v = .345 / (.345 * 960 / TAN / 9.6) , w0 = 9.6 * TAN / 960; over(); use(P.text); tex('S', 0, cross.tex); tex('SM', 1, smo.t); set({ ...V, R: [-cross.cx * w0, -cross.cy * w0, cross.w * w0, cross.h * w0], WM: 1, TT: st - 6.35, SPN: 3.35, OUT: 1, K: .95, COL: [1, .84, .62], WL: 1, SMK: 0 }); gl.bindVertexArray(card); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); }
+      if (s.crossOn) spell(s, st, V);
       if (s.smoke > 0) { over(); use(P.blit); tex('S', 0, smo.t); set({ K: 1 }); tri(); if (st > 24) { add(); use(P.lamp); set({ ...V, LI: s.LI * ss(24, 27, st), RR: 0, RW: 0, SP: 0, CO: 0, SZ: s.sz, HZ: s.haze * .5, FL: 0 }); tri(); } }
       if (s.flash > .002) { add(); use(P.lamp); set({ ...V, LI: 0, RR: 1, RW: 0, SP: 0, CO: 0, SZ: 1, HZ: 0, FL: s.flash }); tri(); }
-      for (const w of T) { const tt = st - w.in, out = 1 - ss(w.out - .55, w.out, st); if (tt <= 0 || out <= 0 || o.noText) continue; over(); use(P.text); tex('S', 0, w.tex); tex('SM', 1, smo.t); set({ ...V, R: w.rect, WM: 0, TT: tt, SPN: w.span, OUT: out, SHD: w.shade ?? 1, K: (w.k ?? .92), COL: [1, .90, .74], WL: 0, SMK: w.smoke && st > 23.5 ? w.smoke : 0 }); gl.bindVertexArray(card); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); }
+      if (!o.noText) say(st, V);
       into(acc); add(); use(P.blit); tex('S', 0, sub.t); set({ K: 1 / K }); tri();
     }
     // lens: bloom pyramid, shafts from the light, film
     gl.disable(gl.BLEND); into(chain[0][0]); use(P.bright); tex('S', 0, acc.t); set({ PX: [1 / W, 1 / H] }); tri(); use(P.down); for (let i = 1; i < chain.length; i++) { into(chain[i][0]); tex('S', 0, chain[i - 1][0].t); set({ PX: [1 / chain[i - 1][0].w, 1 / chain[i - 1][0].h] }); tri(); }
     const wt = [.10, .13, .16, .20, .24, .30, .34]; let prev = null; for (let i = chain.length - 1; i >= 0; i--) { into(chain[i][1]); gl.disable(gl.BLEND); use(P.blit); tex('S', 0, chain[i][0].t); set({ K: wt[i] }); tri(); if (prev) { gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); use(P.up); tex('S', 0, prev.t); set({ PX: [1 / prev.w, 1 / prev.h], K: 1 }); tri(); } prev = chain[i][1]; }
-    gl.disable(gl.BLEND); const kz = KZ(mid), src = mid.stable > .5 ? [kz.cx, 1 - kz.y] : [mid.lx / 1080, 1 - mid.ly / 1920]; use(P.rays); into(ray[0]); tex('S', 0, chain[1][0].t); set({ C: src, LN: .75, TH: mid.t > 33.3 && mid.t < 37.4 ? 1.1 : mid.t >= 37.4 && mid.t < 45.6 ? .5 : .12 }); tri(); into(ray[1]); tex('S', 0, ray[0].t); set({ C: src, LN: .16, TH: 0 }); tri();
-    into(null); use(P.final); tex('S', 0, acc.t); tex('B', 1, chain[0][1].t); tex('Y', 2, ray[1].t); set({ LP: src, FRM: frame % 997, RAY: mid.ray * .42, EXP: mid.exp, FADE: 1, BLM: .13, STR: mid.streak * .35, SAT: mid.sat * 1.16 }); tri();
+    gl.disable(gl.BLEND); const kz = KZ(mid), at = mid.stable > .5 ? [kz.cx * 1080, kz.y * 1920] : [mid.lx, mid.ly], src = [(at[0] - FO[0]) / FS[0], 1 - (at[1] - FO[1]) / FS[1]]; use(P.rays); into(ray[0]); tex('S', 0, chain[1][0].t); set({ FS, RF: see ? 820 : 0, C: src, LN: .75, TH: mid.t > 33.3 && mid.t < 37.4 ? 1.1 : mid.t >= 37.4 && mid.t < 45.6 ? .5 : .12 }); tri(); into(ray[1]); tex('S', 0, ray[0].t); set({ RF: 0, C: src, LN: .16, TH: 0 }); tri();
+    const look = { EXP: mid.exp, FADE: 1, SAT: mid.sat * 1.16 }; into(post); use(P.final); tex('S', 0, acc.t); tex('B', 1, chain[0][1].t); tex('Y', 2, ray[1].t); set({ LP: src, SX: 1080 / FS[0], FRM: frame % 997, RAY: mid.ray * .42, BLM: .13, STR: mid.streak * .35, ...look }); tri();
+    if (post) { into(null); use(P.big); tex('S', 0, post.t); set({ PX: [W, H] }); tri(); gl.enable(gl.BLEND); const V = { FS, FO, CF, T: t + drift, J: [0, 0], SH: mid.SH, CP: mid.CP, CM: mid.CM, TN: TAN, LP: [mid.lx, mid.ly], LI: mid.LI }, F = { FIN: 1.12, ...look }; if (mid.crossOn) spell(mid, t, V, F); if (!o.noText) say(t, V, F); gl.disable(gl.BLEND); }
   }
   // the last second plays the seconds before frame 0, so the film loops without a seam
   function LT(t) { return t >= 45.5 ? t - DUR : t; }
   function PU(t) { return t >= 44 ? PULSE.map(p => (t >= 45.5 ? p : p + DUR)) : PULSE; }
   // where the child sits once the manger picture has been pushed in and shifted
   function KZ(s) { const z = 5.25, k = z / (z - s.stDZ) * s.stS; return { cx: .5, cy: .60, s: k, y: .60 + (KID[1] - .60) * k }; }
-  return { ready, draw, resize, water, lamp: (t, view) => { const s = state(t, view); return [s.lx, s.ly]; }, DUR, gl, state, finish: () => gl.finish() };
+  return { ready, draw, resize, wide, programs: P, water, lamp: (t, view) => { const s = state(t, view); return [s.lx, s.ly]; }, DUR, gl, state, finish: () => gl.finish() };
 };

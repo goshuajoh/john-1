@@ -30,9 +30,12 @@ const poster = window.poster = { get now() { return { mode, t, level, pull, held
 let film, mode = 'load', t = 0, drift = 0, from = 0, began = 0, since = 0, last = 0, kick = 0, held = false, pull = 0, pullY = 0, rung = 0, nextBeat = 0, told = -1, idleRing = 0, leaving = false;
 let done = { dark: false, star: false }, pulses = PULSE.slice(), taps = [], spin = 0, spinV = 0; const tried = {};
 const TIPS = [[1.3, 5, 'water', 'Touch the water', 74], [13, 16.1, 'stars', 'Swipe to turn the stars', 77], [17.2, 20.8, 'tree', 'Swipe to turn the tree', 77], [30.9, 32.6, 'letters', 'Stir the letters', 80]];
+let begin = 'Touch the light'; if (matchMedia('(hover: hover) and (pointer: fine)').matches) { TIPS[0][3] = 'Click the water'; TIPS[1][3] = 'Drag to turn the stars'; TIPS[2][3] = 'Drag to turn the tree'; begin = 'Click the light'; }
 const buzz = p => { if (!calm && navigator.vibrate) try { navigator.vibrate(p); } catch {} };
 const ptr = { x: 540, y: 960, tx: 540, ty: 960, s: 0, ts: 0, down: false, at: -9, id: null }, view = [0, 0];
-let hintNow = ''; const hint = (s, y = 72) => { if (s === hintNow) return; hintNow = s; const h = $('hint'); if (s) { h.textContent = s; h.style.top = y + '%'; } h.classList.toggle('on', !!s); };
+// the part of the page this window shows, in page units (a phone: 0..1080 by 0..1920), and the shape of the window
+let shape = VIEW.fit(); const seen = () => VIEW.at(shape, t), isWide = () => shape > VIEW.FROM;
+let hintNow = ''; const hint = (s, y = 72) => { if (s === hintNow) return; hintNow = s; const h = $('hint'); if (s) { h.textContent = s; h.style.top = (isWide() ? 85 : y) + '%'; } h.classList.toggle('on', !!s); };
 const label = (s, cls = 'quiet') => { touch.className = cls; touch.textContent = s; };
 const icon = () => { const p = mode === 'play'; $('playIcon').setAttribute('d', p ? 'M7 5h3.4v14H7zM13.6 5H17v14h-3.4z' : 'M7.5 4.8v14.4L19 12z'); $('play').setAttribute('aria-label', p ? 'Pause' : 'Play'); };
 
@@ -51,23 +54,23 @@ function release() { if (!held) return; held = false;
   if (mode === 'star') { if (pull > .45 || pull < .05) { done.star = true; go(t); } since = performance.now(); } }
 
 // ---- letters of light under the finger: they trail behind it, then find their way back to the light
-const sp = $('sparks').getContext('2d'), bits = []; let glyphs = [], spW = 0, painted = false;
+const sp = $('sparks').getContext('2d'), bits = []; let glyphs = [], spW = 0, spH = 0, painted = false;
 { const c = [...'ΛΟΓΣλόγοςφωζἀρχθ']; glyphs = c.map((ch, i) => { const k = document.createElement('canvas'); k.width = k.height = 72; const g = k.getContext('2d'); g.font = '700 44px "Palatino Linotype", Palatino, "Times New Roman", serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = i % 3 ? '#ffe6bf' : '#fff6e6'; g.shadowColor = '#ffb765'; g.shadowBlur = 9; g.fillText(ch, 36, 38); g.shadowBlur = 0; g.fillText(ch, 36, 38); return k; }); }
 const halo = document.createElement('canvas'); { halo.width = halo.height = 128; const g = halo.getContext('2d'), q = g.createRadialGradient(64, 64, 0, 64, 64, 64); q.addColorStop(0, 'rgb(255 222 170 / .55)'); q.addColorStop(.25, 'rgb(255 180 95 / .20)'); q.addColorStop(1, 'rgb(255 150 60 / 0)'); g.fillStyle = q; g.fillRect(0, 0, 128, 128); }
 const spark = (x, y, vx, vy, life = 1.5) => { if (bits.length > 130) bits.shift(); bits.push({ x, y, vx, vy, age: 0, life: life * (.7 + .6 * Math.random()), k: Math.random() * glyphs.length | 0, z: 26 + 34 * Math.random() ** 2, r: Math.random() * 6.28, w: (Math.random() - .5) * 3 }); };
 function burst(x, y, n, v = 520) { if (calm) n = n / 3 | 0; for (let i = 0; i < n; i++) { const a = Math.random() * 6.28, q = v * (.25 + .75 * Math.random()); spark(x + 20 * Math.cos(a), y + 20 * Math.sin(a), q * Math.cos(a), q * Math.sin(a) - v * .25, 1.7); } }
 function trail(x, y, dx, dy) { const v = Math.hypot(dx, dy); if (v < 3) return; const n = Math.min(4, Math.random() + v / 26 | 0); for (let i = 0; i < n; i++) { const u = Math.random(); spark(x - dx * u + (Math.random() - .5) * 26, y - dy * u + (Math.random() - .5) * 26, dx * 2.2 + (Math.random() - .5) * 90, dy * 2.2 + (Math.random() - .5) * 90); } }
-function sparkle(dt) { if (!bits.length && !(ptr.down && ptr.s > .05)) { if (painted) { sp.clearRect(0, 0, spW, spW * 16 / 9); painted = false; } return; }
-  const w = Math.min(1080, Math.round(stage.clientWidth * Math.min(2, window.devicePixelRatio || 1))); if (w !== spW) { spW = w; $('sparks').width = w; $('sparks').height = Math.round(w * 16 / 9); }
-  const k = spW / 1080, home = t > 37.4 ? [545, 1300] : mode === 'star' || t > 33.9 ? [540, 1470] : film.lamp(t, view); painted = true; sp.globalCompositeOperation = 'source-over'; sp.setTransform(1, 0, 0, 1, 0, 0); sp.clearRect(0, 0, spW, spW * 16 / 9); sp.globalCompositeOperation = 'lighter';
-  if (ptr.down && mode !== 'dark') { sp.globalAlpha = clamp(ptr.s) * .75; const z = 330 * k; sp.drawImage(halo, ptr.x * k - z / 2, ptr.y * k - z / 2, z, z); }
+function sparkle(dt) { if (!bits.length && !(ptr.down && ptr.s > .05)) { if (painted) { sp.clearRect(0, 0, spW, spH); painted = false; } return; }
+  const v = seen(), w = Math.min(isWide() ? 1920 : 1080, Math.round(stage.clientWidth * Math.min(2, window.devicePixelRatio || 1))), h = Math.round(w * v.h / v.w); if (w !== spW || h !== spH) { spW = w; spH = h; $('sparks').width = w; $('sparks').height = h; }
+  const k = spW / v.w, X = x => (x - v.x) * k, Y = y => (y - v.y) * k, home = t > 37.4 ? [545, 1300] : mode === 'star' || t > 33.9 ? [540, 1470] : film.lamp(t, view); painted = true; sp.globalCompositeOperation = 'source-over'; sp.setTransform(1, 0, 0, 1, 0, 0); sp.clearRect(0, 0, spW, spH); sp.globalCompositeOperation = 'lighter';
+  if (ptr.down && mode !== 'dark') { sp.globalAlpha = clamp(ptr.s) * .75; const z = 330 * k; sp.drawImage(halo, X(ptr.x) - z / 2, Y(ptr.y) - z / 2, z, z); }
   for (let i = bits.length - 1; i >= 0; i--) { const b = bits[i]; b.age += dt; const u = b.age / b.life; if (u >= 1) { bits.splice(i, 1); continue; } const dx = home[0] - b.x, dy = home[1] - b.y, d = Math.hypot(dx, dy) + 1, pull = 2600 * u * u; b.vx += dx / d * pull * dt; b.vy += dy / d * pull * dt; const drag = Math.exp(-dt * 2.6); b.vx *= drag; b.vy *= drag; b.x += b.vx * dt; b.y += b.vy * dt; b.r += b.w * dt;
-    sp.globalAlpha = Math.min(1, u * 9) * (1 - u) ** .8 * Math.min(1, d / 70); const z = b.z * (1 - .45 * u) * 1.5 * k, c = Math.cos(b.r * .3), s = Math.sin(b.r * .3); sp.setTransform(c, s, -s, c, b.x * k, b.y * k); sp.drawImage(glyphs[b.k], -z / 2, -z / 2, z, z); }
+    sp.globalAlpha = Math.min(1, u * 9) * (1 - u) ** .8 * Math.min(1, d / 70); const z = b.z * (1 - .45 * u) * 1.5 * k, c = Math.cos(b.r * .3), s = Math.sin(b.r * .3); sp.setTransform(c, s, -s, c, X(b.x), Y(b.y)); sp.drawImage(glyphs[b.k], -z / 2, -z / 2, z, z); }
   sp.setTransform(1, 0, 0, 1, 0, 0); sp.globalAlpha = 1; }
 let lastSplash = [0, 0, 0]; function splash(size) { const q = film.water(ptr.tx, ptr.ty, t, { view, drift }); if (!q) return false; tried.water = true; lastSplash = [performance.now(), ptr.tx, ptr.ty]; taps = taps.filter(a => t + drift - a[2] < 4).concat([[q[0], q[1], t + drift, clamp(q[2] * .13, .25, 2.2) * size]]).slice(-8); return true; }
 
 // ---- hands
-const place = e => { const r = stage.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * 1080, (e.clientY - r.top) / r.height * 1920]; };
+const place = e => { const r = stage.getBoundingClientRect(), v = seen(); return [v.x + (e.clientX - r.left) / r.width * v.w, v.y + (e.clientY - r.top) / r.height * v.h]; };
 addEventListener('pointermove', e => { if (ptr.down && e.pointerId !== ptr.id) return; const [x, y] = place(e), dx = x - ptr.tx, dy = y - ptr.ty, v = Math.hypot(dx, dy); ptr.tx = x; ptr.ty = y; ptr.at = performance.now(); if (e.pointerType === 'mouse' || ptr.down) ptr.ts = clamp(.35 + v / 60 + (ptr.down ? .5 : 0)); if (mode === 'star' && held && ptr.down) pull = clamp((y - pullY) / 620);
   if (ptr.down) { if (mode !== 'dark') trail(x, y, dx, dy); if (mode === 'play' && t < 6.4 && performance.now() - lastSplash[0] > 110 && Math.hypot(x - lastSplash[1], y - lastSplash[2]) > 60) splash(.6);
     if (mode === 'play' && t > 12 && t < 21.8) { const a = dx / 1080 * (t < 16.6 ? 2.6 : 3.4), ms = Math.max(8, e.timeStamp - ptr.when); spin += a; spinV = mix(spinV, a / ms * 1000, .4); if (Math.abs(spin) > .12) tried[t < 16.6 ? 'stars' : 'tree'] = true; } }
@@ -92,12 +95,16 @@ $('film').addEventListener('webglcontextlost', e => { e.preventDefault(); pause(
 document.addEventListener('visibilitychange', () => { if (!snd.ctx) return; if (document.hidden) { pause(); snd.ctx.suspend(); } else snd.ctx.resume(); });
 
 // ---- picture quality: timed once on this device, then lowered only if that really helps
-const LEVELS = [[360, 1, .35], [540, 1, .65], [720, 1, 1], [720, 2, 1.7], [1080, 1, 2.2], [1080, 2, 3.7]]; let level = 2, sum = 0, count = 0, best = 99, trial = 0, settled = false;
+const LEVELS = [[360, 1, .35], [540, 1, .65], [720, 1, 1], [720, 2, 1.7], [1080, 1, 2.2], [1080, 2, 3.7], [1440, 1, 3.9], [1440, 2, 6.6]]; // each level is a page width; a wide window gets the same number of dots in its own shape, enlarged to the screen with the words kept sharp
+const px = () => window.devicePixelRatio || 1, dots = w => { if (!isWide()) return [w]; const a = Math.min(shape, VIEW.MAX), h = Math.round(Math.sqrt(w * w * 16 / 9 / a)), k = Math.min(px(), (poster.cost > 20 ? 1920 : 3840) / stage.clientWidth); return [Math.round(h * a), h, x => VIEW.at(shape, x), [Math.round(stage.clientWidth * k), Math.round(stage.clientHeight * k)]]; }, setLevel = () => film.resize(...dots(LEVELS[level][0]));
+const pick = () => { const ms = poster.cost, wide = isWide(), need = wide ? Math.sqrt(stage.clientWidth * stage.clientHeight * 9 / 16) * px() * .98 : stage.clientWidth * px() * 1.6; level = 0;
+  LEVELS.forEach(([w, n, k], i) => { if (wide) { const less = Math.max(0, ...LEVELS.map(l => l[0]).filter(x => x < w)); if (ms * k < (n > 1 ? 15 : 40) && (w <= 540 || less < need)) level = i; } else if (w <= 1080 && ms * k < 15 && (w <= 540 || LEVELS[i - 1][0] < need)) level = i; }); settled = false; trial = sum = count = 0; best = 99; setLevel(); };
+let level = 2, sum = 0, count = 0, best = 99, trial = 0, settled = false;
 function choose() { const g = film.gl, one = new Uint8Array(4), cost = n => { film.draw(3, { samples: 1 }); g.readPixels(0, 0, 1, 1, g.RGBA, g.UNSIGNED_BYTE, one); const a = performance.now(); for (let i = 0; i < n; i++) { film.draw(3 + i / 30, { samples: 1 }); g.readPixels(0, 0, 1, 1, g.RGBA, g.UNSIGNED_BYTE, one); } return (performance.now() - a) / n; };
-  cost(1); const ms = cost(4), need = stage.clientWidth * (window.devicePixelRatio || 1) * 1.6; level = 0; LEVELS.forEach(([w, , k], i) => { if (ms * k < 15 && (w <= 540 || LEVELS[i - 1][0] < need)) level = i; }); film.resize(LEVELS[level][0]); poster.cost = +ms.toFixed(1); }
+  level = 2; setLevel(); cost(1); poster.cost = +cost(4).toFixed(1); pick(); }
 function pace(ms) { if (ms > 250 || settled) return; sum += ms; if (++count < 45) return; const avg = sum / count; sum = count = 0;
-  if (trial) { if (avg > trial * .88) { level++; film.resize(LEVELS[level][0]); settled = true; } trial = 0; return; }   // no faster, so the screen sets the pace: put it back
-  best = Math.min(best, avg); if (avg > 26 && avg > best * 1.35 && level > 0 || avg > 45 && level > 0) { trial = avg; level--; film.resize(LEVELS[level][0]); } }
+  if (trial) { if (avg > trial * .88) { level++; setLevel(); settled = true; } trial = 0; return; }   // no faster, so the screen sets the pace: put it back
+  best = Math.min(best, avg); if (avg > 26 && avg > best * 1.35 && level > 0 || avg > 45 && level > 0) { trial = avg; level--; setLevel(); } }
 
 // ---- every frame
 function frame(now) { requestAnimationFrame(frame); const ms = now - last; if (ms < 13) return; last = now; pace(ms); const dt = Math.min(.1, ms / 1000);
@@ -112,16 +119,22 @@ function frame(now) { requestAnimationFrame(frame); const ms = now - last; if (m
   if (!ptr.down) { spin += spinV * dt; spinV *= Math.exp(-dt * 1.5); }
   kick *= Math.exp(-dt * 2.4); if (mode === 'rest') kick = Math.max(kick, .45 * Math.exp(-(((ptr.tx - 545) / 260) ** 2) - (((ptr.ty - 1310) / 200) ** 2)) * (performance.now() - ptr.at < 4000));
   if (!ptr.down) ptr.ts *= Math.exp(-dt * 1.1); const a = 1 - Math.exp(-dt * 12); ptr.x += (ptr.tx - ptr.x) * a; ptr.y += (ptr.ty - ptr.y) * a; ptr.s += (ptr.ts - ptr.s) * a;
-  const near = now - ptr.at < 6000, sway = .16, b = 1 - Math.exp(-dt * 2.6), vx = calm ? 0 : near ? clamp(ptr.tx / 540 - 1, -1, 1) : sway * Math.sin(now / 3100), vy = calm ? 0 : near ? clamp(ptr.ty / 960 - 1, -1, 1) : sway * Math.sin(now / 4300); view[0] += (vx - view[0]) * b; view[1] += (vy - view[1]) * b;
+  const near = now - ptr.at < 6000, sway = .16, b = 1 - Math.exp(-dt * 2.6), vis = seen(), vx = calm ? 0 : near ? clamp((ptr.tx - vis.x) / vis.w * 2 - 1, -1, 1) : sway * Math.sin(now / 3100), vy = calm ? 0 : near ? clamp((ptr.ty - vis.y) / vis.h * 2 - 1, -1, 1) : sway * Math.sin(now / 4300); view[0] += (vx - view[0]) * b; view[1] += (vy - view[1]) * b;
   film.draw(t, { samples: LEVELS[level][1], view, drift, kick, calm, pulses: t < 12 ? pulses : null, taps: t < 7 ? taps : null, spin, ptr: [ptr.x, ptr.y, t < 39.6 && mode !== 'dark' ? ptr.s : 0] }); sparkle(dt);
   VERSES.forEach(([, at], i) => { const end = i < 5 ? VERSES[i + 1][1] : REST, p = clamp((t - at) / (end - at)); const el = $('v' + i), s = p.toFixed(2); if (el.dataset.p !== s) { el.dataset.p = s; el.style.setProperty('--p', s); if (p > 0 && p < 1) el.setAttribute('aria-current', 'step'); else el.removeAttribute('aria-current'); } });
   let k = SAY.length - 1; while (k && SAY[k][0] > t) k--; if (mode !== 'ready' && k !== told) { told = k; $('say').textContent = SAY[k][1]; }
   $('bar').classList.toggle('dim', mode === 'play' && now - ptr.at > 2500);
 }
 
+// ---- the window: phones load the tall pictures, wider windows the wide ones, and a turned phone or a dragged window swaps them
+const art = async wide => { const n = wide ? 'ART_WIDE' : 'ART'; if (!window[n]) await new Promise((ok, no) => { const s = document.createElement('script'); s.src = wide ? 'art-wide.js' : 'art.js'; s.onload = ok; s.onerror = () => no(new Error('missing ' + s.src)); document.head.append(s); }); return window[n]; };
+let turn = 0; async function refit() { if (!film) { shape = VIEW.fit(); return; } const a = VIEW.shape(), wide = a > VIEW.FROM, mine = ++turn; if (wide !== isWide()) { try { await film.wide(wide, await art(wide)); } catch (e) { console.error(e); return; } if (mine !== turn) return; }
+  const swap = wide || isWide(); shape = VIEW.fit(a); if (!swap) return; pick(); if (hintNow) { const h = hintNow; hintNow = ''; hint(h, 74); } if (mode === 'ready') film.draw(0, { samples: 1, view }); }
+addEventListener('resize', () => { clearTimeout(refit.wait); refit.wait = setTimeout(refit, 120); });
+
 (async () => {
-  try { film = createFilm($('film'), { width: 720, images: window.ART, sharp: true, smoke: 168 }); await film.ready; choose(); }
+  try { const wide = isWide(); film = createFilm($('film'), { width: 720, wide, images: await art(wide), sharp: true, smoke: 168 }); await film.ready; choose(); if (wide !== VIEW.shape() > VIEW.FROM) refit(); }
   catch (e) { console.error(e); label('', 'quiet'); touch.disabled = true; $('hint').style.pointerEvents = 'auto'; hint('This device can’t draw the moving picture, but you can still read John 1 above.', 45); return; }
-  film.draw(0, { samples: 1, view }); $('film').classList.add('on'); $('title').classList.add('off'); $('ring').classList.add('on'); touch.disabled = false; label('Touch the light', 'hold'); mode = 'ready'; last = performance.now(); requestAnimationFrame(frame);
+  film.draw(0, { samples: 1, view }); $('film').classList.add('on'); $('title').classList.add('off'); $('ring').classList.add('on'); touch.disabled = false; label(begin, 'hold'); mode = 'ready'; last = performance.now(); requestAnimationFrame(frame);
 })();
 }

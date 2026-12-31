@@ -13,28 +13,37 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 #film { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity 1.2s; }
 #film.on { opacity: 1; }
 #sparks { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-@media (min-aspect-ratio: 5/8) { #film { mask-image: linear-gradient(90deg, transparent, #000 11%, #000 89%, transparent); -webkit-mask-image: linear-gradient(90deg, transparent, #000 11%, #000 89%, transparent); } }
+/* anything wider than a phone: the picture fills the window. --u is one page unit in px, --oy the top of what is seen (view.js) */
+.wide #stage { --w: calc(var(--u) * 1080); width: min(100%, calc(100dvh * var(--ar))); height: 100%; }
+.faded #film { mask-image: linear-gradient(90deg, transparent, #000 9%, #000 91%, transparent); -webkit-mask-image: linear-gradient(90deg, transparent, #000 9%, #000 91%, transparent); }
 #title { position: absolute; left: 0; right: 0; top: 21.2%; margin: 0; text-align: center; font-weight: 400; font-size: calc(var(--w) * .1093); line-height: 1; transition: opacity 1.2s; }
 #title.off { opacity: 0; }
+.wide #title { top: calc((407 - var(--oy)) * var(--u)); } .broad #title { font-size: calc(var(--u) * 150); top: calc((339 - var(--oy)) * var(--u)); }
 #touch { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; font-size: calc(var(--w) * .052); padding-bottom: 30%; color: var(--ink); text-shadow: 0 0 14px #000, 0 0 5px #000; }
 #touch:disabled { color: var(--dim); cursor: progress; }
 #touch.quiet { color: transparent; text-shadow: none; cursor: default; }
 #touch.grab { cursor: grab; } #touch.hold { cursor: pointer; }
 #touch:focus-visible { outline-offset: -8px; }
 #ring { position: absolute; left: 50%; top: 47.1%; width: 0; height: 0; opacity: 0; }
+.wide #ring { top: calc((905 - var(--oy)) * var(--u)); }
 #ring::before, #ring::after { content: ""; position: absolute; width: 74px; height: 74px; margin: -37px; border: 1px solid var(--gold); border-radius: 50%; animation: call 3.2s infinite cubic-bezier(.2, .6, .3, 1); }
 #ring::after { animation-delay: 1.6s; }
 #ring.on { opacity: 1; }
 @keyframes call { from { transform: scale(.25); opacity: 0; } 20% { opacity: .7; } to { transform: scale(1.5); opacity: 0; } }
 #hint { position: absolute; left: 12%; right: 12%; top: 72%; margin: 0; text-align: center; font-size: clamp(19px, calc(var(--w) * .05), 27px); line-height: 1.25; opacity: 0; transition: opacity .7s; pointer-events: none; text-shadow: 0 0 16px #000, 0 0 6px #000; }
 #hint.on { opacity: 1; }
+.wide #hint { left: 50%; right: auto; width: max-content; max-width: 90%; padding: .7em 2.6em; transform: translate(-50%, -.7em); background: radial-gradient(closest-side, rgb(2 3 8 / .66), rgb(2 3 8 / .4) 55%, transparent); font-size: clamp(19px, calc(var(--u) * 48), 38px); } .wide #touch { font-size: clamp(19px, calc(var(--u) * 52), 40px); padding-bottom: 17dvh; }
 #end { position: absolute; left: 0; right: 0; top: 81%; margin: 0; display: flex; justify-content: center; gap: 12px 34px; flex-wrap: wrap; animation: rise 1.6s both; }
 #end button, .corner, #close { min-height: 44px; padding: 0 6px; text-decoration: underline; text-decoration-color: rgb(255 215 154 / .45); text-underline-offset: 5px; text-decoration-thickness: 1px; }
 #end button:hover, .corner:hover, #close:hover { text-decoration-color: var(--gold); }
+
+.wide #end { top: auto; bottom: 66px; font-size: clamp(18px, calc(var(--u) * 40), 30px); }
 @keyframes rise { from { opacity: 0; } }
 .corner { position: fixed; right: max(12px, env(safe-area-inset-right, 0px)); top: max(6px, env(safe-area-inset-top, 0px)); font-size: 17px; text-shadow: 0 0 8px #000, 0 0 3px #000; }
 
 #bar { position: fixed; left: 50%; bottom: 0; translate: -50% 0; width: min(520px, 100%); display: flex; align-items: center; gap: 2px; padding: 14px 8px max(8px, env(safe-area-inset-bottom, 0px)); -webkit-user-select: none; user-select: none; background: linear-gradient(transparent, rgb(2 3 8 / .72) 45%); transition: opacity .6s; text-shadow: 0 0 8px #000, 0 0 3px #000; }
+.wide #bar { background: none; } .wide #frame::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 120px; pointer-events: none; background: linear-gradient(transparent, rgb(2 3 8 / .76)); }
+.wide #touch:focus-visible { outline: 1px solid rgb(255 215 154 / .5); }
 #bar.dim { opacity: .6; } #bar:hover, #bar:focus-within { opacity: 1; }
 #bar svg { width: 24px; height: 24px; fill: currentColor; display: block; margin: auto; filter: drop-shadow(0 0 4px #000); }
 #play, #sound { flex: none; width: 44px; height: 44px; }
@@ -50,3 +59,6 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 #book .small { font-size: 16px; color: #5d4d33; margin: 1.4em 0 0; }
 #close { float: right; font-size: 17px; text-decoration-color: rgb(33 26 16 / .4); } #book :focus-visible { outline-color: #7a5a22; }
 @media (prefers-reduced-motion: reduce) { #ring::before, #ring::after { animation: none; opacity: .5; } #ring::after { display: none; } #end { animation: none; } }
+@media (min-width: 900px) and (min-height: 760px) { .wide .corner { font-size: 20px; right: 28px; top: 16px; } .wide #bar { width: 640px; padding-bottom: 14px; } .wide #verses button { font-size: 18px; } }
+/* short windows, such as a phone on its side: hints and closing buttons go to the free corner, clear of the verses and the child */
+@media (max-height: 560px) { .wide #hint { top: 9px !important; left: 16px; transform: none; padding: 0; background: none; } .wide #end { top: 4px; bottom: auto; left: 14px; right: auto; gap: 0 22px; } .wide #ring { scale: .66; } .wide .corner { right: 16px; } }
