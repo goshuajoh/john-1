@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>The Word became flesh</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#020308">
+<meta name="description" content="Touch the light, stir the letters, try to put it out, and draw it down to Bethlehem. An interactive poster of John 1.">
+<link rel="icon" type="image/png" href="icon.png">
+<link rel="apple-touch-icon" href="icon.png">
+<meta property="og:type" content="website">
+<meta property="og:title" content="The Word became flesh">
+<meta property="og:description" content="Touch the light, stir the letters, try to put it out, and draw it down to Bethlehem. An interactive poster of John 1.">
+<meta property="og:url" content="https://goshuajoh.github.io/john-1/">
+<meta property="og:image" content="https://goshuajoh.github.io/john-1/share.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Mary and Joseph kneel by the manger where the child lies in light, under the words The Word became flesh">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="font.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="frame"><main id="stage">
+  <canvas id="film" aria-hidden="true"></canvas>
+  <canvas id="sparks" aria-hidden="true"></canvas>
+  <h1 id="title">In the beginning</h1>
+  <span id="ring" aria-hidden="true"></span>
+  <button id="touch" type="button" disabled>Loading</button>
+  <p id="hint" aria-live="polite"></p>
+  <p id="end" hidden><button type="button" id="again">Begin again</button><button type="button" id="read2">Read the passage</button></p>
+</main></div>
+<p id="say" class="sr" aria-live="polite"></p>
+<button type="button" id="read" class="corner">Read John 1</button>
+<nav id="bar" aria-label="Verses" hidden>
+  <button type="button" id="play" aria-label="Pause"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="playIcon" d="M7 5h3.4v14H7zM13.6 5H17v14h-3.4z"/></svg></button>
+  <div id="verses"></div>
+  <button type="button" id="sound" aria-pressed="true" aria-label="Sound"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.4L12 18.6V5.4L7.4 9.5z"/><path id="waves" d="M15 9c1.6 1.6 1.6 4.4 0 6M17.6 6.6c3 3 3 7.8 0 10.8" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg></button>
+</nav>
+<dialog id="book" aria-labelledby="bookTitle">
+  <button type="button" id="close">Close</button>
+  <h2 id="bookTitle">John 1:1–14</h2>
+  <p><sup>1</sup>In the beginning was the Word, and the Word was with God, and the Word was God. <sup>2</sup>He was with God in the beginning. <sup>3</sup>Through Him all things were made, and without Him nothing was made that has been made. <sup>4</sup>In Him was life, and that life was the light of men. <sup>5</sup>The Light shines in the darkness, and the darkness has not overcome it.</p>
+  <p><sup>6</sup>There came a man who was sent from God. His name was John. <sup>7</sup>He came as a witness to testify about the Light, so that through him everyone might believe. <sup>8</sup>He himself was not the Light, but he came to testify about the Light.</p>
+  <p><sup>9</sup>The true Light, who gives light to everyone, was coming into the world. <sup>10</sup>He was in the world, and though the world was made through Him, the world did not recognize Him. <sup>11</sup>He came to His own, and His own did not receive Him. <sup>12</sup>But to all who did receive Him, to those who believed in His name, He gave the right to become children of God — <sup>13</sup>children born not of blood, nor of the desire or will of man, but born of God.</p>
+  <p><sup>14</sup>The Word became flesh and made His dwelling among us. We have seen His glory, the glory of the one and only Son from the Father, full of grace and truth.</p>
+  <p class="small">Berean Standard Bible, public domain. Music: “O Come, O Come, Emmanuel”, traditional.</p>
+</dialog>
+<script src="shaders.js"></script>
+<script src="film.js"></script>
+<script src="child.js"></script>
+<script src="art.js"></script>
+<script src="score.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
