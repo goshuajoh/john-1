@@ -34,11 +34,10 @@
 </main></div>
 <p id="say" class="sr" aria-live="polite"></p>
 <button type="button" id="read" class="corner">Read John 1</button>
-<nav id="bar" aria-label="Verses" hidden>
-  <button type="button" id="play" aria-label="Pause"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="playIcon" d="M7 5h3.4v14H7zM13.6 5H17v14h-3.4z"/></svg></button>
-  <div id="verses"></div>
-  <button type="button" id="sound" aria-pressed="true" aria-label="Sound"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.4L12 18.6V5.4L7.4 9.5z"/><path id="waves" d="M15 9c1.6 1.6 1.6 4.4 0 6M17.6 6.6c3 3 3 7.8 0 10.8" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg></button>
-</nav>
+<div id="tools" role="group" aria-label="Controls">
+  <button type="button" id="sound" aria-pressed="true" aria-label="Sound"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.4L12 18.6V5.4L7.4 9.5z"/><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path id="waves" d="M15 9c1.6 1.6 1.6 4.4 0 6M17.6 6.6c3 3 3 7.8 0 10.8"/><path id="mute" d="M15.4 9.4l5.2 5.2M20.6 9.4l-5.2 5.2"/></g></svg></button>
+  <button type="button" id="play" hidden aria-label="Pause"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="playIcon" d="M7 5h3.4v14H7zM13.6 5H17v14h-3.4z"/></svg></button>
+</div>
 <dialog id="book" aria-labelledby="bookTitle">
   <button type="button" id="close">Close</button>
   <h2 id="bookTitle">John 1:1–14</h2>

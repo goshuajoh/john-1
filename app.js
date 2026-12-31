@@ -2,7 +2,7 @@
 {
 const $ = id => document.getElementById(id), stage = $('stage'), touch = $('touch'), calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), mix = (a, b, k) => a + (b - a) * k;
-const VERSES = [['1:1', 0], ['1:3', 12.3], ['1:4', 16.4], ['1:5', 21.9], ['1:9', 32.5], ['1:14', 37.5]];
+const VERSES = [0, 12.3, 16.4, 21.9, 32.5, 37.5];   // where 1:1, 1:3, 1:4, 1:5, 1:9 and 1:14 begin, for the arrow keys
 const SAY = [[0, 'In the beginning was the Word,'], [6.4, 'and the Word was with God,'], [9.2, 'and the Word was God.'], [12.7, 'Through Him all things were made,'], [16.9, 'In Him was life,'], [19.2, 'and that life was the light of men.'], [22.5, 'The Light shines in the darkness,'], [27.2, 'and the darkness'], [30, 'has not overcome it.'], [33.9, 'The true Light was coming into the world.'], [39, 'The Word became flesh and made His dwelling among us. John 1:14']];
 const PULSE = [-1.1, .15, 1.6, 2.35, 3.15, 4.4], DARK = 26.9, LEAST = 29.72, STAR = 33.88, REST = 44.6, WAIT = 11;
 
@@ -10,34 +10,40 @@ const PULSE = [-1.1, .15, 1.6, 2.35, 3.15, 4.4], DARK = 26.9, LEAST = 29.72, STA
 const snd = { on: true, vol: 1 };
 { const C = window.AudioContext || window.webkitAudioContext, O = window.OfflineAudioContext || window.webkitOfflineAudioContext;
   if (O && window.SCORE) { const raw = Uint8Array.from(atob(window.SCORE), c => c.charCodeAt(0)).buffer; new O(2, 1, 44100).decodeAudioData(raw, b => { snd.buf = b; if (mode === 'play') snd.score(t); }, () => {}); }
-  snd.wake = () => { if (!C) return; if (!snd.ctx) { const x = snd.ctx = new C(); snd.out = x.createGain(); snd.out.gain.value = snd.on ? 1 : 0; const lim = x.createDynamicsCompressor(); lim.threshold.value = -6; lim.ratio.value = 12; snd.out.connect(lim).connect(x.destination);
+  // an iPhone treats sound on a page like a ringtone and mutes it with the silent switch, so say that this is music being played. Older ones have
+  // no way to say it, but do the same once an audio element is playing, even a silent one
+  const ios = /iP(hone|ad|od)/.test(navigator.userAgent) || navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1;
+  snd.claim = () => { if (navigator.audioSession) { try { navigator.audioSession.type = snd.on ? 'playback' : 'ambient'; } catch {} return; } if (!ios) return;
+    if (!snd.still) { const n = 4000, b = new Uint8Array(44 + n).fill(128), v = new DataView(b.buffer), put = (at, x) => [...x].forEach((c, i) => { b[at + i] = c.charCodeAt(0); }); put(0, 'RIFF'); v.setUint32(4, 36 + n, true); put(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, 8000, true); v.setUint32(28, 8000, true); v.setUint16(32, 1, true); v.setUint16(34, 8, true); put(36, 'data'); v.setUint32(40, n, true); snd.still = new Audio('data:audio/wav;base64,' + btoa(String.fromCharCode(...b))); snd.still.loop = true; snd.still.setAttribute('playsinline', ''); }
+    if (snd.on && !document.hidden) snd.still.play().catch(() => {}); else snd.still.pause(); };
+  snd.wake = () => { if (!C) return; snd.claim(); if (!snd.ctx) { const x = snd.ctx = new C(); snd.out = x.createGain(); snd.out.gain.value = snd.on ? 1 : 0; const lim = x.createDynamicsCompressor(); lim.threshold.value = -6; lim.ratio.value = 12; snd.out.connect(lim).connect(x.destination);
       const n = x.sampleRate * 2.8 | 0, ir = x.createBuffer(2, n, x.sampleRate); for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n) ** 3.2; } snd.room = x.createConvolver(); snd.room.buffer = ir; const g = x.createGain(); g.gain.value = .5; snd.room.connect(g).connect(snd.out); }
     // phones only let sound begin when a finger lifts, so this runs then too, and the music joins the picture where it is
-    if (snd.ctx.state !== 'running') { const p = snd.ctx.resume(); if (p) p.then(() => { if (mode === 'play') snd.score(t); }, () => {}); } };
+    if (snd.ctx.state !== 'running') { const p = snd.ctx.resume(); if (p) p.then(() => { if (mode === 'play' && !snd.live) snd.score(t); }, () => {}); } };
   const ramp = (p, v, s) => { const n = snd.ctx.currentTime; p.cancelScheduledValues(n); p.setValueAtTime(p.value, n); p.linearRampToValueAtTime(v, n + s); };
   snd.hush = (s = .06) => { if (!snd.src) return; const { src, g } = snd; snd.src = null; ramp(g.gain, 0, s); src.stop(snd.ctx.currentTime + s + .02); };
-  snd.score = (at, fade = .04) => { if (!snd.ctx || !snd.buf) return; snd.hush(); const src = snd.ctx.createBufferSource(), g = snd.ctx.createGain(); src.buffer = snd.buf; g.gain.value = 0; src.connect(g).connect(snd.out); src.start(0, clamp(at, 0, snd.buf.duration - .05)); ramp(g.gain, 1, fade); snd.src = src; snd.g = g; };
+  snd.score = (at, fade = .04) => { if (!snd.ctx || !snd.buf) return; snd.hush(); const src = snd.ctx.createBufferSource(), g = snd.ctx.createGain(); src.buffer = snd.buf; g.gain.value = 0; src.connect(g).connect(snd.out); src.start(0, clamp(at, 0, snd.buf.duration - .05)); ramp(g.gain, 1, fade); snd.src = src; snd.g = g; snd.live = snd.ctx.state === 'running'; };
   snd.pad = (freqs, level, cut, rise = 1.4) => { snd.rest(); if (!snd.ctx) return; const x = snd.ctx, g = x.createGain(), f = x.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = cut; g.gain.value = 0; f.connect(g); g.connect(snd.out); g.connect(snd.room); const os = []; for (const hz of freqs) for (const d of [-4, 5]) { const o = x.createOscillator(), a = x.createGain(); o.type = 'triangle'; o.frequency.value = hz; o.detune.value = d; a.gain.value = 1 / freqs.length; o.connect(a).connect(f); o.start(); os.push(o); } ramp(g.gain, level, rise); snd.held = { g, f, os }; };
   snd.rest = (s = .5) => { const h = snd.held; if (!h) return; snd.held = null; ramp(h.g.gain, 0, s); h.os.forEach(o => o.stop(snd.ctx.currentTime + s + .05)); };
   snd.bell = (hz, v = .1, later = 0) => { if (!snd.ctx) return; const x = snd.ctx, n = x.currentTime + later; for (const [k, a, d] of [[1, 1, 2.2], [2.003, .4, 1.2], [4.01, .18, .6]]) { const o = x.createOscillator(), g = x.createGain(); o.frequency.value = hz * k; g.gain.setValueAtTime(0, n); g.gain.linearRampToValueAtTime(v * a, n + .006); g.gain.exponentialRampToValueAtTime(.0001, n + d); o.connect(g); g.connect(snd.out); g.connect(snd.room); o.start(n); o.stop(n + d + .05); } };
   snd.beat = v => { if (!snd.ctx) return; const x = snd.ctx; for (const [w, k] of [[0, 1], [.24, .6]]) { const n = x.currentTime + w, o = x.createOscillator(), g = x.createGain(); o.frequency.setValueAtTime(92, n); o.frequency.exponentialRampToValueAtTime(44, n + .16); g.gain.setValueAtTime(0, n); g.gain.linearRampToValueAtTime(v * k, n + .01); g.gain.exponentialRampToValueAtTime(.0001, n + .42); o.connect(g).connect(snd.out); o.start(n); o.stop(n + .5); } };
-  snd.set = on => { snd.on = on; if (snd.ctx) ramp(snd.out.gain, on ? 1 : 0, .2); }; }
+  snd.set = on => { snd.on = on; snd.claim(); if (snd.ctx) ramp(snd.out.gain, on ? 1 : 0, .2); }; }
 const NOTES = [329.63, 392, 440, 493.88, 587.33, 659.26, 783.99, 880, 987.77, 1174.66]; let step = 0;
 
 const poster = window.poster = { get now() { return { mode, t, level, pull, held, cost: poster.cost, settled, sound: snd.ctx ? snd.ctx.state : "none", playing: !!snd.src, taps: taps.length, spin, bits: bits.length }; } };
 
 // ---- where we are in the story
-let film, mode = 'load', t = 0, drift = 0, from = 0, began = 0, since = 0, last = 0, kick = 0, held = false, pull = 0, pullY = 0, rung = 0, nextBeat = 0, told = -1, idleRing = 0, leaving = false;
+let film, mode = 'load', t = 0, drift = 0, from = 0, began = 0, since = 0, last = 0, kick = 0, held = false, pull = 0, pullY = 0, rung = 0, nextBeat = 0, told = -1, idleRing = 0, leaving = false, shut = false;
 let done = { dark: false, star: false }, pulses = PULSE.slice(), taps = [], spin = 0, spinV = 0; const tried = {};
 const TIPS = [[1.3, 5, 'water', 'Touch the water', 74], [13, 16.1, 'stars', 'Swipe to turn the stars', 77], [17.2, 20.8, 'tree', 'Swipe to turn the tree', 77], [30.9, 32.6, 'letters', 'Stir the letters', 80]];
 let begin = 'Touch the light'; if (matchMedia('(hover: hover) and (pointer: fine)').matches) { TIPS[0][3] = 'Click the water'; TIPS[1][3] = 'Drag to turn the stars'; TIPS[2][3] = 'Drag to turn the tree'; begin = 'Click the light'; }
 const buzz = p => { if (!calm && navigator.vibrate) try { navigator.vibrate(p); } catch {} };
-const ptr = { x: 540, y: 960, tx: 540, ty: 960, s: 0, ts: 0, down: false, at: -9, id: null }, view = [0, 0];
+const ptr = { x: 540, y: 960, tx: 540, ty: 960, s: 0, ts: 0, down: false, at: -9, up: -999, id: null }, view = [0, 0];
 // the part of the page this window shows, in page units (a phone: 0..1080 by 0..1920), and the shape of the window
 let shape = VIEW.fit(); const seen = () => VIEW.at(shape, t), isWide = () => shape > VIEW.FROM;
 let hintNow = ''; const hint = (s, y = 72) => { if (s === hintNow) return; hintNow = s; const h = $('hint'); if (s) { h.textContent = s; h.style.top = (isWide() ? 85 : y) + '%'; } h.classList.toggle('on', !!s); };
 const label = (s, cls = 'quiet') => { touch.className = cls; touch.textContent = s; };
-const icon = () => { const p = mode === 'play'; $('playIcon').setAttribute('d', p ? 'M7 5h3.4v14H7zM13.6 5H17v14h-3.4z' : 'M7.5 4.8v14.4L19 12z'); $('play').setAttribute('aria-label', p ? 'Pause' : 'Play'); };
+const icon = () => { const p = mode === 'play'; $('playIcon').setAttribute('d', p ? 'M7 5h3.4v14H7zM13.6 5H17v14h-3.4z' : 'M7.5 4.8v14.4L19 12z'); $('play').setAttribute('aria-label', p ? 'Pause' : 'Play'); $('play').hidden = !p && mode !== 'pause'; $('read').hidden = mode === 'rest'; };   // at rest the page offers its own two buttons
 
 function go(at) { t = from = at; began = performance.now(); mode = 'play'; done = { dark: at > DARK + .3 || (done.dark && at >= DARK), star: at > STAR + .3 || (done.star && at >= STAR) }; leaving = at >= REST; held = false; taps = []; if (at < 12 || at > 21) spin = spinV = 0; if (at < 12) pulses = PULSE.map(p => p + drift); snd.rest(); snd.score(at); hint(''); $('end').hidden = true; label('Touch to stir the letters'); icon(); }
 function pause() { if (mode !== 'play') return; mode = 'pause'; snd.hush(.25); icon(); }
@@ -46,7 +52,7 @@ function gate(name) { mode = name; since = performance.now(); held = false; pull
   if (name === 'star') { t = Math.min(t, STAR + .05); snd.pad([164.81, 196, 246.94, 329.63, 493.88], .13, 1500, .7); hint('Draw the light down', 74); label('Draw the light down to Bethlehem', 'quiet grab'); }
   if (name === 'rest') { t = REST; snd.pad([98, 146.83, 196, 246.94, 293.66], .10, 1100, 2.5); $('end').hidden = false; label('Touch the light in the manger', 'quiet hold'); } }
 function press() { snd.wake(); held = true;
-  if (mode === 'ready') { $('ring').classList.remove('on'); $('bar').hidden = false; go(0); kick = 1; snd.bell(659.26, .10); snd.bell(987.77, .05, .03); return; }
+  if (mode === 'ready') { $('ring').classList.remove('on'); go(0); kick = 1; snd.bell(659.26, .10); snd.bell(987.77, .05, .03); return; }
   if (mode === 'pause') return go(t);
   if (mode === 'rest' || mode === 'play') { kick = mode === 'rest' || t < 5.4 ? 1 : .6; snd.bell(NOTES[4 + step++ % 5], .06); if (mode === 'rest') { buzz(12); burst(545, 1300, 16); } if (t < 6.4 && splash(1)) return; if (t < 5.4) { pulses = pulses.concat(t + drift).sort((a, b) => a - b); const past = pulses.findIndex(p => p > t + drift) - 1; pulses.splice(past > 1 || past < 0 ? 0 : 5, 1); } } }
 function release() { if (!held) return; held = false;
@@ -76,7 +82,9 @@ addEventListener('pointermove', e => { if (ptr.down && e.pointerId !== ptr.id) r
     if (mode === 'play' && t > 12 && t < 21.8) { const a = dx / 1080 * (t < 16.6 ? 2.6 : 3.4), ms = Math.max(8, e.timeStamp - ptr.when); spin += a; spinV = mix(spinV, a / ms * 1000, .4); if (Math.abs(spin) > .12) tried[t < 16.6 ? 'stars' : 'tree'] = true; } }
   ptr.when = e.timeStamp; stir(v); }, { passive: true });
 touch.addEventListener('pointerdown', e => { if (e.button || ptr.down) return; ptr.id = e.pointerId; ptr.when = e.timeStamp; spinV = 0; try { touch.setPointerCapture(e.pointerId); } catch {} const [x, y] = place(e); if (e.pointerType !== 'mouse') { ptr.x = x; ptr.y = y; } ptr.tx = x; ptr.ty = y; ptr.ts = 1; ptr.down = true; ptr.at = performance.now(); pullY = y; press(); });
-for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) touch.addEventListener(n, e => { if (n === 'pointerup') snd.wake(); if (!ptr.down || e.pointerId !== ptr.id) return; ptr.down = false; if (e.timeStamp - ptr.when > 90) spinV = 0; ptr.ts = 0; release(); });
+for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) touch.addEventListener(n, e => { if (n === 'pointerup') snd.wake(); if (!ptr.down || e.pointerId !== ptr.id) return; ptr.down = false; ptr.up = performance.now(); if (e.timeStamp - ptr.when > 90) spinV = 0; ptr.ts = 0; release(); });
+// Safari is choosier than Chrome about which event may start sound, so every kind of lifted finger tries
+for (const n of ['touchend', 'click']) touch.addEventListener(n, () => snd.wake());
 touch.addEventListener('contextmenu', e => e.preventDefault());
 touch.addEventListener('keydown', e => { if (e.key !== ' ' && e.key !== 'Enter') return; e.preventDefault(); if (!e.repeat) press(); });
 touch.addEventListener('keyup', e => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); release(); } });
@@ -84,15 +92,14 @@ touch.addEventListener('blur', () => { if (!ptr.down) release(); });
 let lastNote = 0; function stir(v) { const now = performance.now(), letters = mode === 'play' && (t > 12.6 && t < 21 || t > 30.2 && t < 33); if (!letters || v < 14 || now - lastNote < 130) return; lastNote = now; if (t > 30) tried.letters = true; snd.bell(NOTES[clamp(Math.floor((1 - ptr.ty / 1920) * 11), 0, 9)] * 2, .022); }
 
 // ---- buttons
-$('verses').innerHTML = VERSES.map(([v], i) => `<button type="button" id="v${i}" aria-label="John ${v}">${v}</button>`).join('');
-VERSES.forEach(([, at], i) => $('v' + i).addEventListener('click', () => { snd.wake(); done = {}; go(at); }));
 $('play').addEventListener('click', () => { snd.wake(); if (mode === 'play') return pause(); if (mode === 'dark') done.dark = true; if (mode === 'star') done.star = true; go(mode === 'rest' ? 0 : t); });
 $('sound').addEventListener('click', () => { snd.wake(); snd.set(!snd.on); $('sound').setAttribute('aria-pressed', snd.on); });
 $('again').addEventListener('click', () => { snd.wake(); go(REST); touch.focus({ preventScroll: true }); });
 let reading = false; const open = () => { reading = mode === 'play'; pause(); $('book').showModal(); }; $('read').addEventListener('click', open); $('read2').addEventListener('click', open); $('close').addEventListener('click', () => $('book').close()); $('book').addEventListener('close', () => { if (reading && mode === 'pause') go(t); reading = false; }); $('book').addEventListener('click', e => { if (e.target === $('book')) $('book').close(); });
-addEventListener('keydown', e => { if ($('book').open || mode === 'ready' || mode === 'load') return; const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0; if (!d) return; let i = VERSES.length - 1; while (i && VERSES[i][1] > t + .01) i--; if (d < 0 && t - VERSES[i][1] > 2) i++; done = {}; go(VERSES[clamp(i + d, 0, 5)][1]); });
+addEventListener('keydown', e => { if (e.key === 'Tab') document.documentElement.classList.add('tab'); }); addEventListener('pointerdown', () => document.documentElement.classList.remove('tab'), { capture: true, passive: true });
+addEventListener('keydown', e => { if ($('book').open || mode === 'ready' || mode === 'load') return; const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0; if (!d) return; let i = VERSES.length - 1; while (i && VERSES[i] > t + .01) i--; if (d < 0 && t - VERSES[i] > 2) i++; done = {}; go(VERSES[clamp(i + d, 0, 5)]); });
 $('film').addEventListener('webglcontextlost', e => { e.preventDefault(); pause(); }); $('film').addEventListener('webglcontextrestored', () => location.reload());   // phones may drop the picture while the page is in the background
-document.addEventListener('visibilitychange', () => { if (!snd.ctx) return; if (document.hidden) { pause(); snd.ctx.suspend(); } else snd.ctx.resume(); });
+document.addEventListener('visibilitychange', () => { if (!snd.ctx) return; if (document.hidden) { pause(); snd.ctx.suspend(); if (snd.still) snd.still.pause(); } else snd.ctx.resume(); });
 
 // ---- picture quality: timed once on this device, then lowered only if that really helps
 const LEVELS = [[360, 1, .35], [540, 1, .65], [720, 1, 1], [720, 2, 1.7], [1080, 1, 2.2], [1080, 2, 3.7], [1440, 1, 3.9], [1440, 2, 6.6]]; // each level is a page width; a wide window gets the same number of dots in its own shape, enlarged to the screen with the words kept sharp
@@ -121,9 +128,9 @@ function frame(now) { requestAnimationFrame(frame); const ms = now - last; if (m
   if (!ptr.down) ptr.ts *= Math.exp(-dt * 1.1); const a = 1 - Math.exp(-dt * 12); ptr.x += (ptr.tx - ptr.x) * a; ptr.y += (ptr.ty - ptr.y) * a; ptr.s += (ptr.ts - ptr.s) * a;
   const near = now - ptr.at < 6000, sway = .16, b = 1 - Math.exp(-dt * 2.6), vis = seen(), vx = calm ? 0 : near ? clamp((ptr.tx - vis.x) / vis.w * 2 - 1, -1, 1) : sway * Math.sin(now / 3100), vy = calm ? 0 : near ? clamp((ptr.ty - vis.y) / vis.h * 2 - 1, -1, 1) : sway * Math.sin(now / 4300); view[0] += (vx - view[0]) * b; view[1] += (vy - view[1]) * b;
   film.draw(t, { samples: LEVELS[level][1], view, drift, kick, calm, pulses: t < 12 ? pulses : null, taps: t < 7 ? taps : null, spin, ptr: [ptr.x, ptr.y, t < 39.6 && mode !== 'dark' ? ptr.s : 0] }); sparkle(dt);
-  VERSES.forEach(([, at], i) => { const end = i < 5 ? VERSES[i + 1][1] : REST, p = clamp((t - at) / (end - at)); const el = $('v' + i), s = p.toFixed(2); if (el.dataset.p !== s) { el.dataset.p = s; el.style.setProperty('--p', s); if (p > 0 && p < 1) el.setAttribute('aria-current', 'step'); else el.removeAttribute('aria-current'); } });
   let k = SAY.length - 1; while (k && SAY[k][0] > t) k--; if (mode !== 'ready' && k !== told) { told = k; $('say').textContent = SAY[k][1]; }
-  $('bar').classList.toggle('dim', mode === 'play' && now - ptr.at > 2500);
+  const still = now - ptr.at > 2200 && (mode === 'play' || mode === 'dark' || mode === 'star'), root = document.documentElement.classList; root.toggle('still', still);
+  if (still) shut = true; else if (shut && !ptr.down && now - ptr.up > 350) shut = false; root.toggle('shut', shut);   // the touch that brings the controls back must not also press one
 }
 
 // ---- the window: phones load the tall pictures, wider windows the wide ones, and a turned phone or a dragged window swaps them
