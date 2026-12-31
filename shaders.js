@@ -39,7 +39,7 @@ void main(){ vec2 p=px(); vec3 rd=ray(p); vec3 col=vec3(0); float hz=.0;
     col+=vec3(1.,.62,.30)*LI*.030/(1.+d2*.8)*(.2+h0)*(1.+lit*4.);
     col+=vec3(1.,.66,.36)*own*(.35+h0)*.075; col+=vec3(.0035,.0085,.017)*F*(.5+.9*h0); col*=exp(-max(t-14.,0.)*.018); hz=ss(20.,120.,t); }
   if(rd.y>=-.0005||hz>0.){ vec2 c=vec2(rd.x/(abs(rd.y)+.16),1./(abs(rd.y)+.16)); float cl=fbm2(c*vec2(1.1,.8)+vec2(T*.03,T*.012),6); cl=ss(.34,.82,cl);
-    vec3 sky=vec3(.0012,.0030,.0065)*(1.+1.5*exp(-abs(rd.y)*9.))+vec3(1.,.54,.25)*LI*(cl*.085*exp(-ang*6.5)+.004*exp(-ang*3.5))+vec3(.0035,.0070,.0130)*cl*exp(-abs(rd.y)*2.2); col=mix(col,sky,rd.y<0.?hz:1.); }
+    vec3 sky=vec3(.0012,.0030,.0065)*(1.+1.5*exp(-abs(rd.y)*9.))+vec3(1.,.54,.25)*LI*(cl*.085*exp(-ang*6.5)+.004*exp(-ang*3.5))+vec3(.0035,.0070,.0130)*cl*exp(-abs(rd.y)*2.2); col=mix(col,sky,rd.y<-.0005?hz:1.); }   // same limit as the water above: a gap between the two drew a black hairline
   o=vec4(col*A,1.); }`;
 
   // --- the light itself: a point, that opens into the letter O, and later stands as the star
